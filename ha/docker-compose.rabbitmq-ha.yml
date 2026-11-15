@@ -1,0 +1,53 @@
+# ============================================================
+#  Этап 5. Отказоустойчивость брокера сообщений:
+#          кластер RabbitMQ из двух узлов + quorum-очереди.
+#
+#  Quorum-очередь реплицируется между узлами и переживает
+#  падение одного узла без потери сообщений.
+#
+#  Запуск:   docker compose -f ha/docker-compose.rabbitmq-ha.yml up -d
+#  Панель:   http://localhost:15673  (app / app_password)
+# ============================================================
+name: vks-rmq-ha
+
+services:
+  rabbit-node1:
+    image: bitnamilegacy/rabbitmq:3.13
+    container_name: rabbit-node1
+    hostname: rabbit-node1
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    environment:
+      RABBITMQ_USERNAME: app
+      RABBITMQ_PASSWORD: app_password
+      RABBITMQ_ERL_COOKIE: shared-erlang-cookie-vks
+      RABBITMQ_NODE_NAME: rabbit@rabbit-node1
+    volumes:
+      - rmq1:/bitnami/rabbitmq/mnesia
+    networks: [rmq_ha]
+
+  rabbit-node2:
+    image: bitnamilegacy/rabbitmq:3.13
+    container_name: rabbit-node2
+    hostname: rabbit-node2
+    depends_on:
+      - rabbit-node1
+    environment:
+      RABBITMQ_USERNAME: app
+      RABBITMQ_PASSWORD: app_password
+      RABBITMQ_ERL_COOKIE: shared-erlang-cookie-vks
+      RABBITMQ_NODE_NAME: rabbit@rabbit-node2
+      # присоединяемся к первому узлу -> образуется кластер
+      RABBITMQ_CLUSTER_NODE_NAME: rabbit@rabbit-node1
+    volumes:
+      - rmq2:/bitnami/rabbitmq/mnesia
+    networks: [rmq_ha]
+
+networks:
+  rmq_ha:
+    name: vks_rmq_ha
+
+volumes:
+  rmq1:
+  rmq2:

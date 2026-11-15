@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <div class="muted">
+      Событий post.created обработано worker'ом: <b>{{ stats }}</b>
+      &nbsp;·&nbsp; Лента отдана из: <span class="badge">кэш: {{ cache_state }}</span>
+    </div>
+  </div>
+
+  {% if posts %}
+    {% for p in posts %}
+      <div class="card">
+        <h3 style="margin:0 0 6px">{{ p.title }}</h3>
+        <div class="muted">автор: {{ p.author }} · {{ p.created_at }}</div>
+        <p style="white-space:pre-wrap">{{ p.body }}</p>
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="card muted">Постов пока нет. Будьте первым!</div>
+  {% endif %}
+{% endblock %}

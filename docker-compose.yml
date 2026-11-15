@@ -1,0 +1,165 @@
+# ============================================================
+#  VKS Microblog — основной стенд (Этапы 2, 3, 4)
+#
+#  Запуск:   docker compose up --build
+#  Вход:     http://localhost:8080
+#  RabbitMQ: http://localhost:15672  (app / app_password)
+#
+#  Сегментация сетей (Этап 4):
+#    edge_net — внешний периметр (DMZ): только gateway
+#    app_net  — слой приложения: gateway, frontend, auth, posts
+#    data_net — слой данных: auth, posts, worker, postgres, redis, rabbitmq
+#  frontend и gateway НЕ имеют доступа к data_net — это и есть
+#  контролируемая изоляция между сегментами.
+# ============================================================
+name: vks-microblog
+
+services:
+  # ---------- Слой данных ----------
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    ports:
+      - "5440:5432"
+    environment:
+      POSTGRES_DB: microblog
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d microblog"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [data_net]
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [data_net]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: rabbitmq
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: app_password
+    ports:
+      - "15672:15672"          # веб-панель управления (для демонстрации)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data_net]
+
+  # ---------- Слой приложения (back) ----------
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    environment:
+      PG_HOST: postgres
+      PG_DB: microblog
+      PG_USER: app
+      PG_PASSWORD: app_password
+      REDIS_HOST: redis
+      JWT_SECRET: super-secret-jwt-key-change-me
+      JWT_TTL_SECONDS: "3600"
+      ADMIN_USERNAME: Kirill
+      ADMIN_PASSWORD: Admin123!
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [app_net, data_net]
+
+  posts-service:
+    build: ./posts-service
+    container_name: posts-service
+    environment:
+      PG_HOST: postgres
+      PG_DB: microblog
+      PG_USER: app
+      PG_PASSWORD: app_password
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: app
+      RABBITMQ_PASSWORD: app_password
+      JWT_SECRET: super-secret-jwt-key-change-me
+      FEED_CACHE_TTL: "30"
+    depends_on:
+      postgres:  { condition: service_healthy }
+      redis:     { condition: service_healthy }
+      rabbitmq:  { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [app_net, data_net]
+
+  worker:
+    build: ./worker
+    container_name: worker
+    environment:
+      PG_HOST: postgres
+      PG_DB: microblog
+      PG_USER: app
+      PG_PASSWORD: app_password
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: app
+      RABBITMQ_PASSWORD: app_password
+    depends_on:
+      postgres:  { condition: service_healthy }
+      rabbitmq:  { condition: service_healthy }
+      redis:     { condition: service_healthy }
+    restart: unless-stopped
+    networks: [data_net]        # worker живёт только в слое данных
+
+  # ---------- Слой приложения (front) ----------
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    environment:
+      AUTH_URL: http://auth-service:8000
+      POSTS_URL: http://posts-service:8000
+      FLASK_SECRET: frontend-secret-change-me
+    depends_on:
+      auth-service:  { condition: service_healthy }
+      posts-service: { condition: service_healthy }
+    networks: [app_net]         # НЕ в data_net — нет прямого доступа к БД/кэшу/брокеру
+
+  # ---------- Внешний периметр ----------
+  gateway:
+    build: ./gateway
+    container_name: gateway
+    ports:
+      - "8088:80"               # единственный порт, открытый наружу
+    depends_on:
+      - frontend
+    networks: [edge_net, app_net]
+
+networks:
+  edge_net:
+    name: vks_edge
+  app_net:
+    name: vks_app
+  data_net:
+    name: vks_data
+
+volumes:
+  pgdata:

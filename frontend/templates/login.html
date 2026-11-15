@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Вход</h2>
+    <form method="post">
+      <label>Имя пользователя</label>
+      <input name="username" autocomplete="username" required>
+      <label>Пароль</label>
+      <input name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Войти</button>
+    </form>
+    <p class="muted">Нет аккаунта? <a href="{{ url_for('register') }}" style="color:var(--accent)">Зарегистрируйтесь</a>.</p>
+  </div>
+{% endblock %}

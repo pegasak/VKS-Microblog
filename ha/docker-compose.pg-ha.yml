@@ -1,0 +1,60 @@
+# ============================================================
+#  Этап 5. Отказоустойчивость СУБД: потоковая репликация
+#          PostgreSQL (master + standby) и переключение.
+#
+#  Отдельный самодостаточный стенд (не связан с основным,
+#  чтобы демонстрация была простой и повторяемой).
+#
+#  Запуск:   docker compose -f ha/docker-compose.pg-ha.yml up -d
+#  Primary:  localhost:5433   Standby: localhost:5434   (user app / app_password)
+#
+#  Используется образ bitnami/postgresql — он умеет поднимать
+#  master/slave по переменным окружения.
+# ============================================================
+name: vks-pg-ha
+
+services:
+  postgres-primary:
+    image: bitnamilegacy/postgresql:16
+    container_name: postgres-primary
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRESQL_REPLICATION_MODE: master
+      POSTGRESQL_REPLICATION_USER: repl
+      POSTGRESQL_REPLICATION_PASSWORD: repl_password
+      POSTGRESQL_USERNAME: app
+      POSTGRESQL_PASSWORD: app_password
+      POSTGRESQL_DATABASE: microblog
+      POSTGRESQL_POSTGRES_PASSWORD: postgres_password
+    volumes:
+      - pg_primary:/bitnami/postgresql
+    networks: [pg_ha]
+
+  postgres-standby:
+    image: bitnamilegacy/postgresql:16
+    container_name: postgres-standby
+    ports:
+      - "5434:5432"
+    depends_on:
+      - postgres-primary
+    environment:
+      POSTGRESQL_REPLICATION_MODE: slave
+      POSTGRESQL_REPLICATION_USER: repl
+      POSTGRESQL_REPLICATION_PASSWORD: repl_password
+      POSTGRESQL_MASTER_HOST: postgres-primary
+      POSTGRESQL_MASTER_PORT_NUMBER: 5432
+      POSTGRESQL_USERNAME: app
+      POSTGRESQL_PASSWORD: app_password
+      POSTGRESQL_POSTGRES_PASSWORD: postgres_password
+    volumes:
+      - pg_standby:/bitnami/postgresql
+    networks: [pg_ha]
+
+networks:
+  pg_ha:
+    name: vks_pg_ha
+
+volumes:
+  pg_primary:
+  pg_standby:

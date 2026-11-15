@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Регистрация</h2>
+    <form method="post">
+      <label>Имя пользователя (от 3 символов)</label>
+      <input name="username" autocomplete="username" required>
+      <label>Пароль (от 4 символов)</label>
+      <input name="password" type="password" autocomplete="new-password" required>
+      <button type="submit">Зарегистрироваться</button>
+    </form>
+  </div>
+{% endblock %}

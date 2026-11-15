@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VKS Microblog</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --accent:#38bdf8; --text:#e2e8f0; --muted:#94a3b8; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+    header { background:var(--card); padding:14px 24px; display:flex; align-items:center; gap:18px; border-bottom:1px solid #334155; }
+    header a { color:var(--accent); text-decoration:none; font-weight:600; }
+    header .spacer { flex:1; }
+    main { max-width:720px; margin:28px auto; padding:0 16px; }
+    .card { background:var(--card); border:1px solid #334155; border-radius:12px; padding:18px 20px; margin-bottom:14px; }
+    .muted { color:var(--muted); font-size:13px; }
+    input, textarea { width:100%; padding:10px; margin:6px 0 14px; background:#0b1220; border:1px solid #334155; border-radius:8px; color:var(--text); }
+    button { background:var(--accent); color:#06283d; border:0; padding:10px 18px; border-radius:8px; font-weight:700; cursor:pointer; }
+    .flash { background:#422006; border:1px solid #a16207; color:#fde68a; padding:10px 14px; border-radius:8px; margin-bottom:14px; }
+    .badge { font-size:12px; background:#0b1220; border:1px solid #334155; padding:2px 8px; border-radius:999px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('index') }}">🛡️ VKS Microblog</a>
+    <a href="{{ url_for('new_post') }}">Новый пост</a>
+    <span class="spacer"></span>
+    {% if username %}
+      <span class="muted">Вы вошли как <b>{{ username }}</b></span>
+      <a href="{{ url_for('logout') }}">Выйти</a>
+    {% else %}
+      <a href="{{ url_for('login') }}">Вход</a>
+      <a href="{{ url_for('register') }}">Регистрация</a>
+    {% endif %}
+  </header>
+  <main>
+    {% with messages = get_flashed_messages() %}
+      {% for m in messages %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

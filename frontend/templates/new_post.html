@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card">
+    <h2>Новый пост</h2>
+    <form method="post">
+      <label>Заголовок</label>
+      <input name="title" maxlength="200" required>
+      <label>Текст</label>
+      <textarea name="body" rows="6" required></textarea>
+      <button type="submit">Опубликовать</button>
+    </form>
+  </div>
+{% endblock %}

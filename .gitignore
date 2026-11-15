@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# секреты/окружение (в репозиторий не кладём)
+.env
+
+# бэкапы БД
+backups/*.dump
+backups/*.tar.gz
+
+# ОС
+.DS_Store
