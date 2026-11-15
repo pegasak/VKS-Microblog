@@ -12,3 +12,6 @@ backups/*.tar.gz
 
 # ОС
 .DS_Store
+
+# PyCharm
+.idea/
