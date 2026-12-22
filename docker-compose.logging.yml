@@ -1,0 +1,66 @@
+# ============================================================
+#  Этап 10 — перенаправление логов ВСЕХ компонентов в Graylog (GELF)
+#
+#  Это override-файл: он не создаёт новые сервисы, а ДОБАВЛЯЕТ к уже
+#  существующим сервисам настройку logging (драйвер gelf). Docker-демон
+#  будет слать stdout/stderr каждого контейнера в Graylog на порт 12201.
+#
+#  Включать ТОЛЬКО после того, как в Graylog создан GELF UDP input!
+#  Запуск со всеми файлами сразу:
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
+#     -f docker-compose.siem.yml -f docker-compose.logging.yml up -d --scale posts-service=3
+# ============================================================
+services:
+  gateway:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  frontend:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  auth-service:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  posts-service:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  worker:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  haproxy:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  postgres:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  redis:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"
+
+  rabbitmq:
+    logging:
+      driver: gelf
+      options:
+        gelf-address: "udp://host.docker.internal:12201"

@@ -1,0 +1,69 @@
+services:
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: prometheus
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    ports:
+      - "9090:9090"
+    networks: [app_net, data_net]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks: [app_net]
+    restart: unless-stopped
+
+  # Linux-метрики хоста (та самая WSL2-виртуалка под Docker Desktop)
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: node-exporter
+    networks: [app_net]
+    restart: unless-stopped
+
+  # PostgreSQL: ВАЖНО — впиши свои логин/пароль/имя БД из docker-compose.yml
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: postgres-exporter
+    environment:
+      - DATA_SOURCE_NAME=postgresql://app:app_password@postgres:5432/microblog?sslmode=disable
+    networks: [data_net]
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    container_name: redis-exporter
+    environment:
+      - REDIS_ADDR=redis://redis:6379
+    networks: [data_net]
+    restart: unless-stopped
+
+  # nginx: читает stub_status, который мы подняли на порту 8800 на Этапе 7
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.1.0
+    container_name: nginx-exporter
+    command:
+      - '--nginx.scrape-uri=http://gateway:8800/stub_status'
+    networks: [app_net]
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:

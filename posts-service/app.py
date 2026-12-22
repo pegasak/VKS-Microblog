@@ -1,5 +1,5 @@
 """
-posts-service — микросервис ленты постов (Этап 3).
+posts-service — микросервис ленты постов (Этапы 3, 7).
 
 Демонстрирует все три внешние зависимости:
   * PostgreSQL — чтение/запись постов (select/insert), параметризованные запросы;
@@ -8,6 +8,7 @@ posts-service — микросервис ленты постов (Этап 3).
 
 Авторизация: проверяем JWT локально (общий секрет с auth-service)
 и наличие активной сессии в Redis.
+RBAC (Этап 7): удалить пост может только его автор или пользователь с ролью admin.
 """
 import os
 import json
@@ -171,6 +172,37 @@ def create_post():
         log.error("Не удалось опубликовать событие: %s", e)
 
     return jsonify(id=new["id"], created_at=str(new["created_at"])), 201
+
+
+@app.delete("/posts/<int:post_id>")
+def delete_post(post_id):
+    """RBAC (Этап 7): удалить пост может только его АВТОР или ADMIN.
+    Чужой пользователь получает 403."""
+    user = current_user()
+    if user is None:
+        return jsonify(error="требуется авторизация"), 401
+
+    conn = db_connect()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT author_id FROM posts WHERE id = %s", (post_id,))
+            row = cur.fetchone()
+            if row is None:
+                return jsonify(error="пост не найден"), 404
+
+            is_author = (row["author_id"] == user["sub"])
+            is_admin  = (user.get("role") == "admin")
+            # ПРОВЕРКА ПРАВ (RBAC)
+            if not (is_author or is_admin):
+                return jsonify(error="доступ запрещён: можно удалять только свои посты"), 403
+
+            cur.execute("DELETE FROM posts WHERE id = %s", (post_id,))
+    finally:
+        conn.close()
+
+    rds.delete(FEED_CACHE_KEY)                    # сбрасываем кэш ленты
+    return jsonify(status="deleted", post_id=post_id,
+                   by=("admin" if is_admin and not is_author else "author")), 200
 
 
 @app.get("/stats")

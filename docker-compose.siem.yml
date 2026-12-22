@@ -1,0 +1,65 @@
+# ============================================================
+#  Этап 10 — SIEM (мониторинг ИБ): Graylog + OpenSearch + MongoDB
+#
+#  Запуск (вместе с основным стендом и мониторингом):
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml \
+#                  -f docker-compose.siem.yml up -d --scale posts-service=3
+#
+#  Веб-интерфейс Graylog: http://localhost:9000   (admin / admin)
+#  Приём логов (GELF):     порт 12201 (udp и tcp)
+# ============================================================
+services:
+  # MongoDB — хранит НАСТРОЙКИ Graylog (не сами логи)
+  mongodb:
+    image: mongo:6.0
+    container_name: mongodb
+    volumes:
+      - mongo_data:/data/db
+    networks: [siem_net]
+    restart: unless-stopped
+
+  # OpenSearch — хранит САМИ ЛОГИ и обеспечивает полнотекстовый поиск
+  opensearch:
+    image: opensearchproject/opensearch:2.4.0
+    container_name: opensearch
+    environment:
+      - "discovery.type=single-node"
+      - "DISABLE_SECURITY_PLUGIN=true"
+      - "OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "bootstrap.memory_lock=true"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile:  { soft: 65536, hard: 65536 }
+    volumes:
+      - os_data:/usr/share/opensearch/data
+    networks: [siem_net]
+    restart: unless-stopped
+
+  # Graylog — центральный сервер SIEM: приём логов, UI, правила тревог
+  graylog:
+    image: graylog/graylog:5.2
+    container_name: graylog
+    environment:
+      # секрет для шифрования (любая строка >= 16 символов)
+      - "GRAYLOG_PASSWORD_SECRET=VKSmicroblogSecretPepper2026"
+      # sha256 пароля администратора. Здесь зашит хэш пароля "admin"
+      - "GRAYLOG_ROOT_PASSWORD_SHA2=8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918"
+      - "GRAYLOG_HTTP_EXTERNAL_URI=http://127.0.0.1:9000/"
+      - "GRAYLOG_ELASTICSEARCH_HOSTS=http://opensearch:9200"
+      - "GRAYLOG_MONGODB_URI=mongodb://mongodb:27017/graylog"
+    depends_on:
+      - mongodb
+      - opensearch
+    ports:
+      - "9000:9000"          # веб-интерфейс
+      - "12201:12201/udp"    # приём логов GELF (UDP)
+      - "12201:12201/tcp"    # приём логов GELF (TCP)
+    networks: [siem_net]
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
+  os_data:
+
+networks:
+  siem_net:

@@ -15,3 +15,5 @@ backups/*.tar.gz
 
 # PyCharm
 .idea/
+
+gateway/certs/

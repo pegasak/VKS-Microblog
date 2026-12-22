@@ -1,16 +1,20 @@
 # ============================================================
-#  VKS Microblog — основной стенд (Этапы 2, 3, 4)
+#  VKS Microblog — основной стенд (Этапы 2, 3, 4, 6)
 #
-#  Запуск:   docker compose up --build
-#  Вход:     http://localhost:8080
+#  Запуск:   docker compose up -d --build --scale posts-service=3
+#  Вход:     http://localhost:8088
 #  RabbitMQ: http://localhost:15672  (app / app_password)
+#  HAProxy:  http://localhost:8404   (статистика балансировки, Этап 6)
 #
 #  Сегментация сетей (Этап 4):
 #    edge_net — внешний периметр (DMZ): только gateway
-#    app_net  — слой приложения: gateway, frontend, auth, posts
+#    app_net  — слой приложения: gateway, frontend, haproxy, auth, posts
 #    data_net — слой данных: auth, posts, worker, postgres, redis, rabbitmq
-#  frontend и gateway НЕ имеют доступа к data_net — это и есть
-#  контролируемая изоляция между сегментами.
+#  frontend и gateway НЕ имеют доступа к data_net.
+#
+#  Балансировка нагрузки (Этап 6):
+#    posts-service запускается в 3 копиях, перед ними — HAProxy,
+#    frontend ходит в posts через HAProxy (http://haproxy:8000).
 # ============================================================
 name: vks-microblog
 
@@ -20,7 +24,7 @@ services:
     image: postgres:16-alpine
     container_name: postgres
     ports:
-      - "5440:5432"
+      - "5440:5432"             # твой проброс для DBeaver
     environment:
       POSTGRES_DB: microblog
       POSTGRES_USER: app
@@ -54,7 +58,7 @@ services:
       RABBITMQ_DEFAULT_USER: app
       RABBITMQ_DEFAULT_PASS: app_password
     ports:
-      - "15672:15672"          # веб-панель управления (для демонстрации)
+      - "15672:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -86,9 +90,10 @@ services:
       retries: 10
     networks: [app_net, data_net]
 
+  # posts-service — БЕЗ container_name, чтобы можно было запускать несколько копий.
+  # deploy.replicas задаёт 3 копии; можно также через --scale posts-service=3.
   posts-service:
     build: ./posts-service
-    container_name: posts-service
     environment:
       PG_HOST: postgres
       PG_DB: microblog
@@ -104,6 +109,8 @@ services:
       postgres:  { condition: service_healthy }
       redis:     { condition: service_healthy }
       rabbitmq:  { condition: service_healthy }
+    deploy:
+      replicas: 3            # Этап 6: три копии сервиса
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -128,7 +135,20 @@ services:
       rabbitmq:  { condition: service_healthy }
       redis:     { condition: service_healthy }
     restart: unless-stopped
-    networks: [data_net]        # worker живёт только в слое данных
+    networks: [data_net]
+
+  # ---------- Балансировщик (Этап 6) ----------
+  haproxy:
+    image: haproxy:2.9-alpine
+    container_name: haproxy
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    ports:
+      - "8081:8000"             # вход балансировщика (для нагрузочного теста/проверки)
+      - "8404:8404"             # страница статистики HAProxy
+    depends_on:
+      - posts-service
+    networks: [app_net]
 
   # ---------- Слой приложения (front) ----------
   frontend:
@@ -136,22 +156,29 @@ services:
     container_name: frontend
     environment:
       AUTH_URL: http://auth-service:8000
-      POSTS_URL: http://posts-service:8000
+      POSTS_URL: http://haproxy:8000      # Этап 6: ходим в posts через балансировщик
       FLASK_SECRET: frontend-secret-change-me
     depends_on:
       auth-service:  { condition: service_healthy }
-      posts-service: { condition: service_healthy }
-    networks: [app_net]         # НЕ в data_net — нет прямого доступа к БД/кэшу/брокеру
+      haproxy:
+        condition: service_started
+    networks: [app_net]
 
   # ---------- Внешний периметр ----------
   gateway:
     build: ./gateway
     container_name: gateway
     ports:
-      - "8088:80"               # единственный порт, открытый наружу
+      - "8088:80"
+      - "8443:443"                                    # HTTPS
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/nginx.conf:ro # монтируем конфиг (правки без пересборки)
+      - ./gateway/certs:/etc/nginx/certs:ro           # сертификаты
     depends_on:
       - frontend
-    networks: [edge_net, app_net]
+      - auth-service
+      - haproxy
+    networks: [ edge_net, app_net ]
 
 networks:
   edge_net:
